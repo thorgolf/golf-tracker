@@ -241,7 +241,11 @@ async function fetchEntries() {
 
 async function deleteEntry(id) {
   if (!confirm('Delete this round?')) return;
-  await fetch('/api/entries/' + id, { method: 'DELETE' });
+  const res = await fetch('/api/entries/' + id, { method: 'DELETE' });
+  if (!res.ok && res.status !== 401) {
+    alert('Could not delete that round.');
+    return;
+  }
   fetchEntries();
   fetchSummary();
 }
