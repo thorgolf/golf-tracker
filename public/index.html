@@ -174,8 +174,8 @@
         <input type="number" id="vegas" step="0.01" value="0">
       </div>
       <div>
-        <label for="sideGames">Side Games ($)</label>
-        <input type="number" id="sideGames" step="0.01" value="0">
+        <label for="sideBets">Side Bets ($)</label>
+        <input type="number" id="sideBets" step="0.01" value="0">
       </div>
     </div>
     <div class="error" id="form-error"></div>
@@ -189,7 +189,7 @@
         <th>Cost</th>
         <th>Scrip</th>
         <th>Vegas</th>
-        <th>Side Games</th>
+        <th>Side Bets</th>
         <th>Total</th>
         <th></th>
       </tr>
@@ -213,7 +213,7 @@ async function fetchSummary() {
     <div class="card"><div class="label">Cost</div><div class="value ${valueClass(s.totalCost)}">${money(s.totalCost)}</div></div>
     <div class="card"><div class="label">Scrip</div><div class="value ${valueClass(s.totalScrip)}">${money(s.totalScrip)}</div></div>
     <div class="card"><div class="label">Vegas</div><div class="value ${valueClass(s.totalVegas)}">${money(s.totalVegas)}</div></div>
-    <div class="card"><div class="label">Side Games</div><div class="value ${valueClass(s.totalSideGames)}">${money(s.totalSideGames)}</div></div>
+    <div class="card"><div class="label">Side Bets</div><div class="value ${valueClass(s.totalSideBets)}">${money(s.totalSideBets)}</div></div>
     <div class="card"><div class="label">Net</div><div class="value ${valueClass(s.net)}">${money(s.net)}</div></div>
   `;
 }
@@ -232,7 +232,7 @@ async function fetchEntries() {
       <td style="color:var(--${e.cost < 0 ? 'loss' : e.cost > 0 ? 'win' : 'text'});">${money(e.cost)}</td>
       <td style="color:var(--${e.scrip < 0 ? 'loss' : e.scrip > 0 ? 'win' : 'text'});">${money(e.scrip)}</td>
       <td style="color:var(--${e.vegas < 0 ? 'loss' : e.vegas > 0 ? 'win' : 'text'});">${money(e.vegas)}</td>
-      <td style="color:var(--${e.sideGames < 0 ? 'loss' : e.sideGames > 0 ? 'win' : 'text'});">${money(e.sideGames)}</td>
+      <td style="color:var(--${e.sideBets < 0 ? 'loss' : e.sideBets > 0 ? 'win' : 'text'});">${money(e.sideBets)}</td>
       <td style="color:${e.total > 0 ? 'var(--win)' : e.total < 0 ? 'var(--loss)' : 'inherit'}; font-weight:600;">${money(e.total)}</td>
       <td><button class="secondary" onclick="deleteEntry(${e.id})">Delete</button></td>
     </tr>
@@ -256,7 +256,7 @@ document.getElementById('entry-form').addEventListener('submit', async (ev) => {
     cost: document.getElementById('cost').value,
     scrip: document.getElementById('scrip').value,
     vegas: document.getElementById('vegas').value,
-    sideGames: document.getElementById('sideGames').value,
+    sideBets: document.getElementById('sideBets').value,
   };
 
   const res = await fetch('/api/entries', {
