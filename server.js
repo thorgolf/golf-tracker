@@ -11,13 +11,16 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 const db = new DatabaseSync(path.join(DATA_DIR, 'golf.db'));
 
-// If an older version of this app created the previous schema (game_type,
-// amount_risked, etc.), drop it — the new schema below is not compatible.
+// Migrate older schema versions in place so existing data isn't lost.
 const existingTable = db
   .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='entries'")
   .get();
 if (existingTable && /game_type/.test(existingTable.sql)) {
+  // Oldest schema (game_type, amount_risked, etc.) is not compatible — reset.
   db.exec('DROP TABLE entries');
+} else if (existingTable && /side_games/.test(existingTable.sql)) {
+  // Previous version of the new schema used "side_games" — rename in place.
+  db.exec('ALTER TABLE entries RENAME COLUMN side_games TO side_bets');
 }
 
 db.exec(`
@@ -27,7 +30,7 @@ db.exec(`
     cost REAL NOT NULL DEFAULT 0,
     scrip REAL NOT NULL DEFAULT 0,
     vegas REAL NOT NULL DEFAULT 0,
-    side_games REAL NOT NULL DEFAULT 0,
+    side_bets REAL NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   )
 `);
@@ -36,14 +39,14 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
 function serializeEntry(row) {
-  const total = row.cost + row.scrip + row.vegas + row.side_games;
+  const total = row.cost + row.scrip + row.vegas + row.side_bets;
   return {
     id: row.id,
     date: row.date,
     cost: row.cost,
     scrip: row.scrip,
     vegas: row.vegas,
-    sideGames: row.side_games,
+    sideBets: row.side_bets,
     total,
   };
 }
@@ -54,7 +57,7 @@ app.get('/api/entries', (req, res) => {
 });
 
 app.post('/api/entries', (req, res) => {
-  const { date, cost, scrip, vegas, sideGames } = req.body || {};
+  const { date, cost, scrip, vegas, sideBets } = req.body || {};
 
   if (!date) {
     return res.status(400).json({ error: 'date is required' });
@@ -62,13 +65,13 @@ app.post('/api/entries', (req, res) => {
   const costVal = Number(cost) || 0;
   const scripVal = Number(scrip) || 0;
   const vegasVal = Number(vegas) || 0;
-  const sideGamesVal = Number(sideGames) || 0;
+  const sideBetsVal = Number(sideBets) || 0;
 
   const info = db
     .prepare(
-      'INSERT INTO entries (date, cost, scrip, vegas, side_games) VALUES (?, ?, ?, ?, ?)'
+      'INSERT INTO entries (date, cost, scrip, vegas, side_bets) VALUES (?, ?, ?, ?, ?)'
     )
-    .run(date, costVal, scripVal, vegasVal, sideGamesVal);
+    .run(date, costVal, scripVal, vegasVal, sideBetsVal);
 
   const row = db.prepare('SELECT * FROM entries WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json(serializeEntry(row));
@@ -79,15 +82,15 @@ app.put('/api/entries/:id', (req, res) => {
   const existing = db.prepare('SELECT * FROM entries WHERE id = ?').get(id);
   if (!existing) return res.status(404).json({ error: 'not found' });
 
-  const { date, cost, scrip, vegas, sideGames } = req.body || {};
+  const { date, cost, scrip, vegas, sideBets } = req.body || {};
   const costVal = cost !== undefined ? Number(cost) : existing.cost;
   const scripVal = scrip !== undefined ? Number(scrip) : existing.scrip;
   const vegasVal = vegas !== undefined ? Number(vegas) : existing.vegas;
-  const sideGamesVal = sideGames !== undefined ? Number(sideGames) : existing.side_games;
+  const sideBetsVal = sideBets !== undefined ? Number(sideBets) : existing.side_bets;
 
   db.prepare(
-    'UPDATE entries SET date = ?, cost = ?, scrip = ?, vegas = ?, side_games = ? WHERE id = ?'
-  ).run(date || existing.date, costVal, scripVal, vegasVal, sideGamesVal, id);
+    'UPDATE entries SET date = ?, cost = ?, scrip = ?, vegas = ?, side_bets = ? WHERE id = ?'
+  ).run(date || existing.date, costVal, scripVal, vegasVal, sideBetsVal, id);
 
   const row = db.prepare('SELECT * FROM entries WHERE id = ?').get(id);
   res.json(serializeEntry(row));
@@ -108,7 +111,7 @@ app.get('/api/summary', (req, res) => {
          COALESCE(SUM(cost), 0) as totalCost,
          COALESCE(SUM(scrip), 0) as totalScrip,
          COALESCE(SUM(vegas), 0) as totalVegas,
-         COALESCE(SUM(side_games), 0) as totalSideGames
+         COALESCE(SUM(side_bets), 0) as totalSideBets
        FROM entries`
     )
     .get();
@@ -117,8 +120,8 @@ app.get('/api/summary', (req, res) => {
     totalCost: row.totalCost,
     totalScrip: row.totalScrip,
     totalVegas: row.totalVegas,
-    totalSideGames: row.totalSideGames,
-    net: row.totalCost + row.totalScrip + row.totalVegas + row.totalSideGames,
+    totalSideBets: row.totalSideBets,
+    net: row.totalCost + row.totalScrip + row.totalVegas + row.totalSideBets,
   });
 });
 
