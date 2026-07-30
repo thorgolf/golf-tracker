@@ -1,0 +1,15 @@
+{
+  "name": "golf-tracker",
+  "version": "1.0.0",
+  "description": "Track golf betting wins and losses",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --experimental-sqlite server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}
