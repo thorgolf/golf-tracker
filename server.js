@@ -62,7 +62,7 @@ app.post('/api/entries', (req, res) => {
   if (!date) {
     return res.status(400).json({ error: 'date is required' });
   }
-  const costVal = Number(cost) || 0;
+  const costVal = -Math.abs(Number(cost) || 0);
   const scripVal = Number(scrip) || 0;
   const vegasVal = Number(vegas) || 0;
   const sideBetsVal = Number(sideBets) || 0;
@@ -83,7 +83,7 @@ app.put('/api/entries/:id', (req, res) => {
   if (!existing) return res.status(404).json({ error: 'not found' });
 
   const { date, cost, scrip, vegas, sideBets } = req.body || {};
-  const costVal = cost !== undefined ? Number(cost) : existing.cost;
+  const costVal = cost !== undefined ? -Math.abs(Number(cost) || 0) : existing.cost;
   const scripVal = scrip !== undefined ? Number(scrip) : existing.scrip;
   const vegasVal = vegas !== undefined ? Number(vegas) : existing.vegas;
   const sideBetsVal = sideBets !== undefined ? Number(sideBets) : existing.side_bets;
