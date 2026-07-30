@@ -11,14 +11,23 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 const db = new DatabaseSync(path.join(DATA_DIR, 'golf.db'));
 
+// If an older version of this app created the previous schema (game_type,
+// amount_risked, etc.), drop it — the new schema below is not compatible.
+const existingTable = db
+  .prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='entries'")
+  .get();
+if (existingTable && /game_type/.test(existingTable.sql)) {
+  db.exec('DROP TABLE entries');
+}
+
 db.exec(`
   CREATE TABLE IF NOT EXISTS entries (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     date TEXT NOT NULL,
-    game_type TEXT NOT NULL,
-    amount_risked REAL NOT NULL DEFAULT 0,
-    amount_won REAL NOT NULL DEFAULT 0,
-    amount_lost REAL NOT NULL DEFAULT 0,
+    cost REAL NOT NULL DEFAULT 0,
+    scrip REAL NOT NULL DEFAULT 0,
+    vegas REAL NOT NULL DEFAULT 0,
+    side_games REAL NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   )
 `);
@@ -27,14 +36,15 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname, 'public')));
 
 function serializeEntry(row) {
+  const total = row.cost + row.scrip + row.vegas + row.side_games;
   return {
     id: row.id,
     date: row.date,
-    gameType: row.game_type,
-    amountRisked: row.amount_risked,
-    amountWon: row.amount_won,
-    amountLost: row.amount_lost,
-    net: row.amount_won - row.amount_lost,
+    cost: row.cost,
+    scrip: row.scrip,
+    vegas: row.vegas,
+    sideGames: row.side_games,
+    total,
   };
 }
 
@@ -44,23 +54,21 @@ app.get('/api/entries', (req, res) => {
 });
 
 app.post('/api/entries', (req, res) => {
-  const { date, gameType, amountRisked, amountWon, amountLost } = req.body || {};
+  const { date, cost, scrip, vegas, sideGames } = req.body || {};
 
-  if (!date || !gameType) {
-    return res.status(400).json({ error: 'date and gameType are required' });
+  if (!date) {
+    return res.status(400).json({ error: 'date is required' });
   }
-  const risked = Number(amountRisked) || 0;
-  const won = Number(amountWon) || 0;
-  const lost = Number(amountLost) || 0;
-  if (risked < 0 || won < 0 || lost < 0) {
-    return res.status(400).json({ error: 'amounts must be non-negative' });
-  }
+  const costVal = Number(cost) || 0;
+  const scripVal = Number(scrip) || 0;
+  const vegasVal = Number(vegas) || 0;
+  const sideGamesVal = Number(sideGames) || 0;
 
   const info = db
     .prepare(
-      'INSERT INTO entries (date, game_type, amount_risked, amount_won, amount_lost) VALUES (?, ?, ?, ?, ?)'
+      'INSERT INTO entries (date, cost, scrip, vegas, side_games) VALUES (?, ?, ?, ?, ?)'
     )
-    .run(date, gameType, risked, won, lost);
+    .run(date, costVal, scripVal, vegasVal, sideGamesVal);
 
   const row = db.prepare('SELECT * FROM entries WHERE id = ?').get(info.lastInsertRowid);
   res.status(201).json(serializeEntry(row));
@@ -71,14 +79,15 @@ app.put('/api/entries/:id', (req, res) => {
   const existing = db.prepare('SELECT * FROM entries WHERE id = ?').get(id);
   if (!existing) return res.status(404).json({ error: 'not found' });
 
-  const { date, gameType, amountRisked, amountWon, amountLost } = req.body || {};
-  const risked = amountRisked !== undefined ? Number(amountRisked) : existing.amount_risked;
-  const won = amountWon !== undefined ? Number(amountWon) : existing.amount_won;
-  const lost = amountLost !== undefined ? Number(amountLost) : existing.amount_lost;
+  const { date, cost, scrip, vegas, sideGames } = req.body || {};
+  const costVal = cost !== undefined ? Number(cost) : existing.cost;
+  const scripVal = scrip !== undefined ? Number(scrip) : existing.scrip;
+  const vegasVal = vegas !== undefined ? Number(vegas) : existing.vegas;
+  const sideGamesVal = sideGames !== undefined ? Number(sideGames) : existing.side_games;
 
   db.prepare(
-    'UPDATE entries SET date = ?, game_type = ?, amount_risked = ?, amount_won = ?, amount_lost = ? WHERE id = ?'
-  ).run(date || existing.date, gameType || existing.game_type, risked, won, lost, id);
+    'UPDATE entries SET date = ?, cost = ?, scrip = ?, vegas = ?, side_games = ? WHERE id = ?'
+  ).run(date || existing.date, costVal, scripVal, vegasVal, sideGamesVal, id);
 
   const row = db.prepare('SELECT * FROM entries WHERE id = ?').get(id);
   res.json(serializeEntry(row));
@@ -96,18 +105,20 @@ app.get('/api/summary', (req, res) => {
     .prepare(
       `SELECT
          COUNT(*) as rounds,
-         COALESCE(SUM(amount_won), 0) as totalWon,
-         COALESCE(SUM(amount_lost), 0) as totalLost,
-         COALESCE(SUM(amount_risked), 0) as totalRisked
+         COALESCE(SUM(cost), 0) as totalCost,
+         COALESCE(SUM(scrip), 0) as totalScrip,
+         COALESCE(SUM(vegas), 0) as totalVegas,
+         COALESCE(SUM(side_games), 0) as totalSideGames
        FROM entries`
     )
     .get();
   res.json({
     rounds: row.rounds,
-    totalWon: row.totalWon,
-    totalLost: row.totalLost,
-    totalRisked: row.totalRisked,
-    net: row.totalWon - row.totalLost,
+    totalCost: row.totalCost,
+    totalScrip: row.totalScrip,
+    totalVegas: row.totalVegas,
+    totalSideGames: row.totalSideGames,
+    net: row.totalCost + row.totalScrip + row.totalVegas + row.totalSideGames,
   });
 });
 
