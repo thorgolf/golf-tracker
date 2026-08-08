@@ -1,42 +1,10 @@
 const express = require('express');
 const path = require('path');
 const fs = require('fs');
-const crypto = require('crypto');
 const { DatabaseSync } = require('node:sqlite');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-
-// Basic Auth gate for write operations (add/edit/delete). Viewing stays public.
-// Credentials come from environment variables only — never hardcode them here,
-// since this file lives in a public GitHub repo. Set AUTH_USER and AUTH_PASS
-// in Railway's Variables tab.
-function safeEqual(a, b) {
-  const bufA = Buffer.from(String(a));
-  const bufB = Buffer.from(String(b));
-  // Pad to equal length so timingSafeEqual doesn't throw on length mismatch,
-  // without leaking length via an early return.
-  const len = Math.max(bufA.length, bufB.length, 1);
-  const paddedA = Buffer.concat([bufA], len);
-  const paddedB = Buffer.concat([bufB], len);
-  return crypto.timingSafeEqual(paddedA, paddedB) && bufA.length === bufB.length;
-}
-
-  const header = req.headers.authorization || '';
-  const [scheme, encoded] = header.split(' ');
-  if (scheme === 'Basic' && encoded) {
-    const decoded = Buffer.from(encoded, 'base64').toString('utf8');
-    const sepIndex = decoded.indexOf(':');
-    const reqUser = sepIndex === -1 ? decoded : decoded.slice(0, sepIndex);
-    const reqPass = sepIndex === -1 ? '' : decoded.slice(sepIndex + 1);
-    if (safeEqual(reqUser, expectedUser) && safeEqual(reqPass, expectedPass)) {
-      return next();
-    }
-  }
-
-  res.set('WWW-Authenticate', 'Basic realm="Golf Tracker"');
-  return res.status(401).send('Authentication required to make changes.');
-}
 
 // Persist the DB in a data dir so it survives deploys with a mounted volume.
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
@@ -88,7 +56,7 @@ app.get('/api/entries', (req, res) => {
   res.json(rows.map(serializeEntry));
 });
 
-app.post('/api/entries', requireAuth, (req, res) => {
+app.post('/api/entries', (req, res) => {
   const { date, cost, scrip, vegas, sideBets } = req.body || {};
 
   if (!date) {
@@ -109,7 +77,7 @@ app.post('/api/entries', requireAuth, (req, res) => {
   res.status(201).json(serializeEntry(row));
 });
 
-app.put('/api/entries/:id', requireAuth, (req, res) => {
+app.put('/api/entries/:id', (req, res) => {
   const { id } = req.params;
   const existing = db.prepare('SELECT * FROM entries WHERE id = ?').get(id);
   if (!existing) return res.status(404).json({ error: 'not found' });
@@ -128,7 +96,7 @@ app.put('/api/entries/:id', requireAuth, (req, res) => {
   res.json(serializeEntry(row));
 });
 
-app.delete('/api/entries/:id', requireAuth, (req, res) => {
+app.delete('/api/entries/:id', (req, res) => {
   const { id } = req.params;
   const info = db.prepare('DELETE FROM entries WHERE id = ?').run(id);
   if (info.changes === 0) return res.status(404).json({ error: 'not found' });
