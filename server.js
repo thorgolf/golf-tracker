@@ -22,15 +22,6 @@ function safeEqual(a, b) {
   return crypto.timingSafeEqual(paddedA, paddedB) && bufA.length === bufB.length;
 }
 
-function requireAuth(req, res, next) {
-  const expectedUser = process.env.AUTH_USER;
-  const expectedPass = process.env.AUTH_PASS;
-
-  if (!expectedUser || !expectedPass) {
-    // No credentials configured (e.g. local dev) — skip the gate.
-    return next();
-  }
-
   const header = req.headers.authorization || '';
   const [scheme, encoded] = header.split(' ');
   if (scheme === 'Basic' && encoded) {
